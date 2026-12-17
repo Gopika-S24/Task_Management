@@ -20,11 +20,18 @@ function buildInitialForm(initialTask) {
   };
 }
 
-function TaskForm({ initialTask, onSubmit, onCancel, submitting = false }) {
+function TaskForm({
+  initialTask,
+  onSubmit,
+  onCancel,
+  submitting = false,
+  serverError = '',
+}) {
   const [formData, setFormData] = useState(() => buildInitialForm(initialTask));
   const [validationError, setValidationError] = useState('');
 
   const isEditing = Boolean(initialTask);
+  const displayedError = validationError || serverError;
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -97,9 +104,9 @@ function TaskForm({ initialTask, onSubmit, onCancel, submitting = false }) {
         </div>
 
         <form className="task-form" onSubmit={handleSubmit} noValidate>
-          {validationError && (
+          {displayedError && (
             <div className="form-alert-error" role="alert">
-              {validationError}
+              {displayedError}
             </div>
           )}
 

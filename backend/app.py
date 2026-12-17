@@ -11,7 +11,13 @@ load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 def create_app():
     """Create and configure the Flask application for TaskFlow."""
     app = Flask(__name__)
-    CORS(app)
+    raw_origins = os.getenv(
+        "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+    )
+    cors_origins = [
+        origin.strip() for origin in raw_origins.split(",") if origin.strip()
+    ]
+    CORS(app, resources={r"/api/*": {"origins": cors_origins}})
 
     app.register_blueprint(task_bp, url_prefix="/api")
 

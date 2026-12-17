@@ -1,4 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  addTask,
+  deleteTask,
+  getTasks,
+  updateTask,
+} from '../services/api';
 import Navbar from './Navbar';
 import Sidebar from './Sidebar';
 import SummaryCard from './SummaryCard';
@@ -6,60 +12,21 @@ import TaskForm from './TaskForm';
 import TaskList from './TaskList';
 import './Dashboard.css';
 
-const INITIAL_MOCK_TASKS = [
-  {
-    task_id: 1,
-    title: 'Design SaaS Dashboard Layout',
-    description:
-      'Create the responsive TaskFlow workspace with top navigation, sidebar, summary cards, and clean white and charcoal-green theme.',
-    priority: 'High',
-    status: 'Completed',
-    created_at: '2026-12-12 09:30:00',
-  },
-  {
-    task_id: 2,
-    title: 'Build Task CRUD Modal & Validation',
-    description:
-      'Implement add and edit modal form with title validation, priority selection, and status updates.',
-    priority: 'High',
-    status: 'In Progress',
-    created_at: '2026-12-14 14:15:00',
-  },
-  {
-    task_id: 3,
-    title: 'Prepare Flask REST API Service',
-    description:
-      'Configure src/services/api.js with getTasks, addTask, updateTask, and deleteTask matching the shared contract.',
-    priority: 'Medium',
-    status: 'In Progress',
-    created_at: '2026-12-15 11:00:00',
-  },
-  {
-    task_id: 4,
-    title: 'Set Up End-to-End Integration Tests',
-    description:
-      'Verify task creation, status filtering, and deletion confirmation flows across desktop and mobile viewports.',
-    priority: 'Medium',
-    status: 'Pending',
-    created_at: '2026-12-16 16:45:00',
-  },
-  {
-    task_id: 5,
-    title: 'Review Accessibility & Contrast',
-    description:
-      'Ensure keyboard focus states, ARIA attributes, and badge contrast meet accessibility standards.',
-    priority: 'Low',
-    status: 'Pending',
-    created_at: '2026-12-17 10:20:00',
-  },
-];
-
-function formatCurrentTimestamp() {
-  return new Date().toISOString().slice(0, 19).replace('T', ' ');
+function extractTaskList(response) {
+  if (Array.isArray(response)) return response;
+  return Array.isArray(response?.tasks) ? response.tasks : [];
 }
 
 function Dashboard() {
-  const [tasks, setTasks] = useState(INITIAL_MOCK_TASKS);
+  const [tasks, setTasks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [busyTaskId, setBusyTaskId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
   const [activeView, setActiveView] = useState('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
@@ -70,6 +37,47 @@ function Dashboard() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
   const [taskToDelete, setTaskToDelete] = useState(null);
+
+  const loadTasks = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const response = await getTasks();
+      setTasks(extractTaskList(response));
+    } catch (err) {
+      setError(err.message || 'Failed to load tasks from TaskFlow backend.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    getTasks()
+      .then((response) => {
+        if (!cancelled) {
+          setTasks(extractTaskList(response));
+          setError('');
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(
+            err.message || 'Failed to load tasks from TaskFlow backend.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const stats = useMemo(() => {
     return tasks.reduce(
@@ -122,74 +130,124 @@ function Dashboard() {
 
   function openAddModal() {
     setEditingTask(null);
+    setFormError('');
+    setActionError('');
     setIsFormOpen(true);
   }
 
   function openEditModal(task) {
     setEditingTask(task);
+    setFormError('');
+    setActionError('');
     setIsFormOpen(true);
   }
 
   function closeFormModal() {
+    if (submitting) return;
     setIsFormOpen(false);
     setEditingTask(null);
+    setFormError('');
   }
 
-  function handleFormSubmit(payload) {
-    if (editingTask) {
+  async function handleFormSubmit(payload) {
+    setSubmitting(true);
+    setFormError('');
+    setActionError('');
+
+    try {
+      if (editingTask) {
+        const response = await updateTask(editingTask.task_id, payload);
+        const updatedTask = response?.task;
+        setTasks((prev) =>
+          prev.map((item) =>
+            item.task_id === editingTask.task_id
+              ? {
+                  ...item,
+                  ...payload,
+                  ...(updatedTask && updatedTask.task_id ? updatedTask : {}),
+                }
+              : item
+          )
+        );
+      } else {
+        const response = await addTask(payload);
+        const createdTask = response?.task;
+        if (createdTask && createdTask.task_id) {
+          setTasks((prev) => [createdTask, ...prev]);
+        } else {
+          await loadTasks();
+        }
+      }
+      setIsFormOpen(false);
+      setEditingTask(null);
+    } catch (err) {
+      setFormError(err.message || 'Unable to save task. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleQuickStatusChange(task, nextStatus) {
+    if (task.status === nextStatus) return;
+
+    setBusyTaskId(task.task_id);
+    setActionError('');
+    const payload = {
+      title: task.title,
+      description: task.description ?? '',
+      priority: task.priority,
+      status: nextStatus,
+    };
+
+    try {
+      const response = await updateTask(task.task_id, payload);
+      const updatedTask = response?.task;
       setTasks((prev) =>
         prev.map((item) =>
-          item.task_id === editingTask.task_id
+          item.task_id === task.task_id
             ? {
                 ...item,
-                title: payload.title,
-                description: payload.description,
-                priority: payload.priority,
-                status: payload.status,
+                ...payload,
+                ...(updatedTask && updatedTask.task_id ? updatedTask : {}),
               }
             : item
         )
       );
-    } else {
-      setTasks((prev) => {
-        const nextId =
-          prev.reduce((maxId, item) => Math.max(maxId, item.task_id), 0) + 1;
-        const newTask = {
-          task_id: nextId,
-          title: payload.title,
-          description: payload.description,
-          priority: payload.priority,
-          status: payload.status,
-          created_at: formatCurrentTimestamp(),
-        };
-        return [newTask, ...prev];
-      });
+    } catch (err) {
+      setActionError(err.message || 'Failed to update task status.');
+    } finally {
+      setBusyTaskId(null);
     }
-    closeFormModal();
-  }
-
-  function handleQuickStatusChange(task, nextStatus) {
-    if (task.status === nextStatus) return;
-    setTasks((prev) =>
-      prev.map((item) =>
-        item.task_id === task.task_id ? { ...item, status: nextStatus } : item
-      )
-    );
   }
 
   function handleRequestDelete(task) {
+    setActionError('');
     setTaskToDelete(task);
   }
 
-  function handleConfirmDelete() {
+  async function handleConfirmDelete() {
     if (!taskToDelete) return;
-    setTasks((prev) =>
-      prev.filter((item) => item.task_id !== taskToDelete.task_id)
-    );
-    setTaskToDelete(null);
+
+    const targetId = taskToDelete.task_id;
+    setDeleting(true);
+    setBusyTaskId(targetId);
+    setActionError('');
+
+    try {
+      await deleteTask(targetId);
+      setTasks((prev) => prev.filter((item) => item.task_id !== targetId));
+      setTaskToDelete(null);
+    } catch (err) {
+      setActionError(err.message || 'Failed to delete task.');
+      setTaskToDelete(null);
+    } finally {
+      setDeleting(false);
+      setBusyTaskId(null);
+    }
   }
 
   function handleCancelDelete() {
+    if (deleting) return;
     setTaskToDelete(null);
   }
 
@@ -233,6 +291,14 @@ function Dashboard() {
               <div className="welcome-actions">
                 <button
                   type="button"
+                  className="btn btn-secondary"
+                  onClick={loadTasks}
+                  disabled={loading}
+                >
+                  {loading ? 'Refreshing...' : 'Refresh'}
+                </button>
+                <button
+                  type="button"
                   className="btn btn-primary"
                   onClick={openAddModal}
                 >
@@ -250,13 +316,23 @@ function Dashboard() {
                     : 'All Tasks'}
                 </h1>
               </div>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={openAddModal}
-              >
-                <span aria-hidden="true">+</span> Add Task
-              </button>
+              <div className="view-header-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={loadTasks}
+                  disabled={loading}
+                >
+                  {loading ? 'Refreshing...' : 'Refresh'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={openAddModal}
+                >
+                  <span aria-hidden="true">+</span> Add Task
+                </button>
+              </div>
             </section>
           )}
 
@@ -356,21 +432,54 @@ function Dashboard() {
             </section>
           )}
 
-          <TaskList
-            tasks={filteredTasks}
-            totalTaskCount={tasks.length}
-            statusFilter={statusFilter}
-            priorityFilter={priorityFilter}
-            searchQuery={searchQuery}
-            onStatusFilterChange={handleStatusFilterChange}
-            onPriorityFilterChange={setPriorityFilter}
-            onSearchChange={setSearchQuery}
-            onResetFilters={resetFilters}
-            onEditTask={openEditModal}
-            onDeleteTask={handleRequestDelete}
-            onStatusChange={handleQuickStatusChange}
-            onAddTask={openAddModal}
-          />
+          {actionError && (
+            <div className="dashboard-alert-error" role="alert">
+              <span>{actionError}</span>
+              <button
+                type="button"
+                className="btn-dismiss"
+                onClick={() => setActionError('')}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="state-panel" role="status" aria-live="polite">
+              <div className="spinner" aria-hidden="true" />
+              <p>Loading tasks from TaskFlow backend...</p>
+            </div>
+          ) : error ? (
+            <div className="state-panel state-panel-error" role="alert">
+              <h2>Could not load tasks</h2>
+              <p>{error}</p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={loadTasks}
+              >
+                Retry Connection
+              </button>
+            </div>
+          ) : (
+            <TaskList
+              tasks={filteredTasks}
+              totalTaskCount={tasks.length}
+              statusFilter={statusFilter}
+              priorityFilter={priorityFilter}
+              searchQuery={searchQuery}
+              onStatusFilterChange={handleStatusFilterChange}
+              onPriorityFilterChange={setPriorityFilter}
+              onSearchChange={setSearchQuery}
+              onResetFilters={resetFilters}
+              onEditTask={openEditModal}
+              onDeleteTask={handleRequestDelete}
+              onStatusChange={handleQuickStatusChange}
+              onAddTask={openAddModal}
+              busyTaskId={busyTaskId}
+            />
+          )}
         </main>
       </div>
 
@@ -380,6 +489,8 @@ function Dashboard() {
           initialTask={editingTask}
           onSubmit={handleFormSubmit}
           onCancel={closeFormModal}
+          submitting={submitting}
+          serverError={formError}
         />
       )}
 
@@ -402,6 +513,7 @@ function Dashboard() {
                 type="button"
                 className="btn btn-secondary"
                 onClick={handleCancelDelete}
+                disabled={deleting}
               >
                 Cancel
               </button>
@@ -409,8 +521,9 @@ function Dashboard() {
                 type="button"
                 className="btn btn-danger-solid"
                 onClick={handleConfirmDelete}
+                disabled={deleting}
               >
-                Delete Task
+                {deleting ? 'Deleting...' : 'Delete Task'}
               </button>
             </div>
           </div>
