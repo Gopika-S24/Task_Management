@@ -1,11 +1,11 @@
 import './App.css';
-import Dashboard from './pages/Dashboard';
+import Dashboard from './components/Dashboard';
 
 function App() {
   return (
-    <main className="app-container">
+    <div className="app-shell">
       <Dashboard />
-    </main>
+    </div>
   );
 }
 

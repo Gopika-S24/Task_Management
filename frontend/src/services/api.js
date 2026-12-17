@@ -8,11 +8,11 @@ export const TASK_STATUSES = ['Pending', 'In Progress', 'Completed'];
 async function request(endpoint, options = {}) {
   const url = `${API_BASE_URL}${endpoint}`;
   const config = {
+    ...options,
     headers: {
       'Content-Type': 'application/json',
       ...(options.headers || {}),
     },
-    ...options,
   };
 
   let response;
@@ -20,20 +20,33 @@ async function request(endpoint, options = {}) {
     response = await fetch(url, config);
   } catch (err) {
     throw new Error(
-      `Unable to reach the TaskFlow backend at ${API_BASE_URL}. (${err.message})`
+      `Network error: Unable to reach TaskFlow backend at ${API_BASE_URL}. (${err.message})`
     );
   }
 
   let data = null;
   const contentType = response.headers.get('content-type') || '';
   if (contentType.includes('application/json')) {
-    data = await response.json();
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+  } else {
+    const text = await response.text();
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { message: text };
+      }
+    }
   }
 
   if (!response.ok || (data && data.success === false)) {
     const message =
-      (data && data.message) ||
-      `Request failed with status ${response.status}`;
+      (data && (data.message || data.error)) ||
+      `HTTP error! Request failed with status ${response.status}`;
     throw new Error(message);
   }
 
@@ -41,38 +54,37 @@ async function request(endpoint, options = {}) {
 }
 
 export async function getTasks() {
-  const data = await request('/api/tasks', { method: 'GET' });
-  return Array.isArray(data?.tasks) ? data.tasks : [];
+  return request('/api/tasks', {
+    method: 'GET',
+  });
 }
 
-export async function createTask({ title, description, priority, status }) {
-  const data = await request('/api/tasks', {
+export async function addTask(task) {
+  return request('/api/tasks', {
     method: 'POST',
     body: JSON.stringify({
-      title,
-      description,
-      priority,
-      status,
+      title: task.title,
+      description: task.description ?? '',
+      priority: task.priority,
+      status: task.status,
     }),
   });
-  return data.task;
 }
 
-export async function updateTask(taskId, { title, description, priority, status }) {
-  const data = await request(`/api/tasks/${taskId}`, {
+export async function updateTask(id, updatedTask) {
+  return request(`/api/tasks/${id}`, {
     method: 'PUT',
     body: JSON.stringify({
-      title,
-      description,
-      priority,
-      status,
+      title: updatedTask.title,
+      description: updatedTask.description ?? '',
+      priority: updatedTask.priority,
+      status: updatedTask.status,
     }),
   });
-  return data.task;
 }
 
-export async function deleteTask(taskId) {
-  return request(`/api/tasks/${taskId}`, {
+export async function deleteTask(id) {
+  return request(`/api/tasks/${id}`, {
     method: 'DELETE',
   });
 }

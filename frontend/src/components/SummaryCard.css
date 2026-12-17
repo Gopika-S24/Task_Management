@@ -1,0 +1,109 @@
+.summary-card {
+  width: 100%;
+  text-align: left;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1.15rem 1.25rem;
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.15s ease, box-shadow 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.summary-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background-color: var(--charcoal);
+}
+
+.summary-card-pending::before {
+  background-color: #d97706;
+}
+
+.summary-card-progress::before {
+  background-color: var(--charcoal-soft);
+}
+
+.summary-card-completed::before {
+  background-color: var(--accent-green);
+}
+
+.summary-card-clickable {
+  cursor: pointer;
+}
+
+.summary-card-clickable:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+  border-color: var(--border-strong);
+}
+
+.summary-card-active {
+  border-color: var(--accent-green);
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.15);
+}
+
+.summary-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.summary-card-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.summary-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg-subtle);
+  color: var(--charcoal);
+}
+
+.summary-card-pending .summary-card-icon {
+  background-color: var(--warning-soft);
+  color: #b45309;
+}
+
+.summary-card-progress .summary-card-icon {
+  background-color: var(--bg-muted);
+  color: var(--charcoal);
+}
+
+.summary-card-completed .summary-card-icon {
+  background-color: var(--accent-green-soft);
+  color: var(--accent-green-hover);
+}
+
+.summary-card-value {
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--charcoal-strong);
+  letter-spacing: -0.02em;
+}
+
+.summary-card-completed .summary-card-value {
+  color: var(--accent-green-hover);
+}
+
+.summary-card-subtitle {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}

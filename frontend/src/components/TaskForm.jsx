@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { TASK_PRIORITIES, TASK_STATUSES } from '../services/api';
+import './TaskForm.css';
 
 function buildInitialForm(initialTask) {
   if (!initialTask) {
@@ -19,7 +20,7 @@ function buildInitialForm(initialTask) {
   };
 }
 
-function TaskForm({ initialTask, onSubmit, onCancel, submitting }) {
+function TaskForm({ initialTask, onSubmit, onCancel, submitting = false }) {
   const [formData, setFormData] = useState(() => buildInitialForm(initialTask));
   const [validationError, setValidationError] = useState('');
 
@@ -33,7 +34,7 @@ function TaskForm({ initialTask, onSubmit, onCancel, submitting }) {
     }
   }
 
-  async function handleSubmit(event) {
+  function handleSubmit(event) {
     event.preventDefault();
     const trimmedTitle = formData.title.trim();
 
@@ -57,7 +58,7 @@ function TaskForm({ initialTask, onSubmit, onCancel, submitting }) {
       return;
     }
 
-    await onSubmit({
+    onSubmit({
       title: trimmedTitle,
       description: formData.description.trim(),
       priority: formData.priority,
@@ -66,10 +67,24 @@ function TaskForm({ initialTask, onSubmit, onCancel, submitting }) {
   }
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="task-form-title">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="task-form-title"
+    >
       <div className="modal-card">
         <div className="modal-header">
-          <h2 id="task-form-title">{isEditing ? 'Edit Task' : 'Create New Task'}</h2>
+          <div>
+            <h2 id="task-form-title">
+              {isEditing ? 'Edit Task' : 'Add New Task'}
+            </h2>
+            <p className="modal-subtitle">
+              {isEditing
+                ? 'Update the task details or progress below.'
+                : 'Fill in the details to add a task to TaskFlow.'}
+            </p>
+          </div>
           <button
             type="button"
             className="btn-icon"
@@ -83,7 +98,7 @@ function TaskForm({ initialTask, onSubmit, onCancel, submitting }) {
 
         <form className="task-form" onSubmit={handleSubmit} noValidate>
           {validationError && (
-            <div className="alert alert-error" role="alert">
+            <div className="form-alert-error" role="alert">
               {validationError}
             </div>
           )}
@@ -99,11 +114,14 @@ function TaskForm({ initialTask, onSubmit, onCancel, submitting }) {
               maxLength={100}
               value={formData.title}
               onChange={handleChange}
-              placeholder="e.g., Complete frontend dashboard"
+              placeholder="e.g., Design sprint planning board"
               disabled={submitting}
               required
+              autoFocus
             />
-            <span className="field-hint">{formData.title.length}/100 characters</span>
+            <span className="field-hint">
+              {formData.title.length}/100 characters
+            </span>
           </div>
 
           <div className="form-group">
@@ -114,14 +132,16 @@ function TaskForm({ initialTask, onSubmit, onCancel, submitting }) {
               rows={4}
               value={formData.description}
               onChange={handleChange}
-              placeholder="Add details or acceptance criteria..."
+              placeholder="Add context, requirements, or notes..."
               disabled={submitting}
             />
           </div>
 
           <div className="form-row">
             <div className="form-group">
-              <label htmlFor="task-priority">Priority</label>
+              <label htmlFor="task-priority">
+                Priority <span className="required">*</span>
+              </label>
               <select
                 id="task-priority"
                 name="priority"
@@ -138,7 +158,9 @@ function TaskForm({ initialTask, onSubmit, onCancel, submitting }) {
             </div>
 
             <div className="form-group">
-              <label htmlFor="task-status">Status</label>
+              <label htmlFor="task-status">
+                Status <span className="required">*</span>
+              </label>
               <select
                 id="task-status"
                 name="status"
@@ -164,14 +186,18 @@ function TaskForm({ initialTask, onSubmit, onCancel, submitting }) {
             >
               Cancel
             </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={submitting}
+            >
               {submitting
                 ? isEditing
                   ? 'Saving...'
-                  : 'Creating...'
+                  : 'Adding...'
                 : isEditing
                   ? 'Save Changes'
-                  : 'Create Task'}
+                  : 'Add Task'}
             </button>
           </div>
         </form>
